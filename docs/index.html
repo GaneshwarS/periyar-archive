@@ -85,6 +85,16 @@
         }
       });
 
+      const saveTerm = setInterval(function() {
+        const box = document.querySelector('.pagefind-ui__search-input');
+        if (box) {
+          clearInterval(saveTerm);
+          box.addEventListener('input', () => {
+            try { localStorage.setItem('pa_search_term', box.value.trim()); } catch (e) {}
+          });
+        }
+      }, 100);
+
       const isDesktop = window.innerWidth > 768 && !(/Mobi|Android/i.test(navigator.userAgent));
       if (isDesktop) {
         const checkExist = setInterval(function() {

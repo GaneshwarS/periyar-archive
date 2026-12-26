@@ -54,7 +54,13 @@ index_links = []
 doc_search_script = """
 window.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
-  const term = decodeURIComponent(params.get("highlight") || "");
+  let term = params.get("highlight") || "";
+  if (term) {
+    try {
+      const saved = localStorage.getItem("pa_search_term");
+      if (saved) term = saved;
+    } catch (e) {}
+  }
 
   const searchBox = document.createElement("div");
   searchBox.className = "search-banner";
@@ -64,8 +70,7 @@ window.addEventListener("DOMContentLoaded", () => {
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <input id="doc-search" type="text" placeholder="Search within this document..."
-        style="flex:1;min-width:200px;padding:6px 10px;background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:3px;font-size:14px;font-family:sans-serif;"
-        value="${term}">
+        style="flex:1;min-width:200px;padding:6px 10px;background:#2a2a2a;color:#eee;border:1px solid #444;border-radius:3px;font-size:14px;font-family:sans-serif;">
       <button id="doc-search-btn" style="padding:6px 14px;background:#cc0000;color:#fff;border:none;border-radius:3px;cursor:pointer;font-size:14px;font-family:sans-serif;">Find</button>
       <span id="match-count" style="font-size:13px;color:#888;font-family:sans-serif;"></span>
     </div>`;
@@ -74,6 +79,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const searchInput = document.getElementById("doc-search");
   const toggleBtn = document.getElementById("doc-toggle-btn");
   const content = document.getElementById("content");
+  searchInput.value = term;
 
   let isTamil = true;
   toggleBtn.addEventListener('click', (e) => {
@@ -100,17 +106,28 @@ window.addEventListener("DOMContentLoaded", () => {
     return text;
   }
 
+  async function convertWord(index) {
+    const words = searchInput.value.split(' ');
+    const word = words[index];
+    if (word && /[a-zA-Z]/.test(word)) {
+      words[index] = await transliterate(word);
+      searchInput.value = words.join(' ');
+    }
+  }
+
+  async function runSearch() {
+    if (isTamil) {
+      const count = searchInput.value.split(' ').length;
+      await convertWord(count - 1);
+    }
+    searchInPage();
+  }
+
   searchInput.addEventListener('keyup', async (e) => {
     if (!isTamil) return;
-    if (e.key === ' ' || e.key === 'Enter') {
-      const words = searchInput.value.split(' ');
-      const targetIndex = e.key === ' ' ? words.length - 2 : words.length - 1;
-      const wordToTranslate = words[targetIndex];
-      if (wordToTranslate && /[a-zA-Z]/.test(wordToTranslate)) {
-        const tamilWord = await transliterate(wordToTranslate);
-        words[targetIndex] = tamilWord;
-        searchInput.value = words.join(' ');
-      }
+    if (e.key === ' ') {
+      const count = searchInput.value.split(' ').length;
+      await convertWord(count - 2);
     }
   });
 
@@ -134,9 +151,12 @@ window.addEventListener("DOMContentLoaded", () => {
     document.getElementById("match-count").textContent = count > 0 ? count + (count > 1 ? " matches" : " match") : "No matches";
   };
 
-  document.getElementById("doc-search-btn").addEventListener("click", searchInPage);
-  document.addEventListener("keydown", e => {
-    if (e.key === "Enter" && document.activeElement.id === "doc-search") searchInPage();
+  document.getElementById("doc-search-btn").addEventListener("click", runSearch);
+  searchInput.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runSearch();
+    }
   });
 
   if (term) searchInPage();
@@ -335,6 +355,16 @@ with open("docs/index.html", "w", encoding="utf-8") as f:
           searching: "Searching for [SEARCH_TERM]..."
         }
       });
+
+      const saveTerm = setInterval(function() {
+        const box = document.querySelector('.pagefind-ui__search-input');
+        if (box) {
+          clearInterval(saveTerm);
+          box.addEventListener('input', () => {
+            try { localStorage.setItem('pa_search_term', box.value.trim()); } catch (e) {}
+          });
+        }
+      }, 100);
 
       const isDesktop = window.innerWidth > 768 && !(/Mobi|Android/i.test(navigator.userAgent));
       if (isDesktop) {
