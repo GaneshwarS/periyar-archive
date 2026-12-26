@@ -28,7 +28,7 @@
   h1 { font-size: 1.4em; margin-bottom: 6px; line-height: 1.4; color: #fff; }
   .collection-label { font-size: 0.85em; color: #777; font-family: sans-serif; margin-bottom: 30px; display: block; }
   #content { white-space: pre-wrap; font-size: 1.05em; line-height: 1.9; color: #ddd; }
-  .search-banner { background: #1e1e1e; border-left: 3px solid #cc0000; padding: 10px 18px; margin-bottom: 24px; font-family: sans-serif; font-size: 14px; color: #aaa; }
+  .search-banner { position: sticky; top: 0; z-index: 10; background: #1e1e1e; border-left: 3px solid #cc0000; padding: 10px 18px; margin-bottom: 24px; font-family: sans-serif; font-size: 14px; color: #aaa; box-shadow: 0 2px 8px rgba(0,0,0,0.6); }
 </style>
 <script>
 window.addEventListener("DOMContentLoaded", () => {
@@ -94,12 +94,33 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  async function runSearch() {
+  let lastQuery = "";
+  let currentIndex = -1;
+
+  function showMatch(i, instant) {
+    const marks = content.querySelectorAll(".doc-highlight");
+    if (!marks.length) return;
+    marks.forEach(m => { m.style.background = "#cc0000"; m.style.outline = "none"; });
+    currentIndex = (i + marks.length) % marks.length;
+    const m = marks[currentIndex];
+    m.style.background = "#ff8c00";
+    m.style.outline = "2px solid #fff";
+    m.scrollIntoView({behavior: instant ? "auto" : "smooth", block: "center"});
+    document.getElementById("match-count").textContent = (currentIndex + 1) + " of " + marks.length;
+  }
+
+  async function runSearch(goBack) {
     if (isTamil) {
       const count = searchInput.value.split(' ').length;
       await convertWord(count - 1);
     }
-    searchInPage();
+    const query = searchInput.value.trim();
+    const hasMarks = content.querySelectorAll(".doc-highlight").length > 0;
+    if (query && query === lastQuery && hasMarks) {
+      showMatch(goBack ? currentIndex - 1 : currentIndex + 1);
+    } else {
+      searchInPage();
+    }
   }
 
   searchInput.addEventListener('keyup', async (e) => {
@@ -110,7 +131,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  window.searchInPage = function() {
+  window.searchInPage = function(instant) {
     const query = searchInput.value.trim();
     const marks = content.querySelectorAll('mark.doc-highlight');
     marks.forEach(mark => {
@@ -118,27 +139,37 @@ window.addEventListener("DOMContentLoaded", () => {
       parent.replaceChild(document.createTextNode(mark.textContent), mark);
       parent.normalize();
     });
+    lastQuery = query;
+    currentIndex = -1;
     if (!query) {
       document.getElementById("match-count").textContent = "";
       return;
     }
     const regex = new RegExp("(" + query + ")", "gi");
     content.innerHTML = content.innerHTML.replace(regex, `<mark class="doc-highlight" style="background:#cc0000;color:#fff;border-radius:2px;padding:0 2px;">$1</mark>`);
-    const first = content.querySelector(".doc-highlight");
-    if (first) first.scrollIntoView({behavior: "smooth", block: "center"});
     const count = content.querySelectorAll(".doc-highlight").length;
-    document.getElementById("match-count").textContent = count > 0 ? count + (count > 1 ? " matches" : " match") : "No matches";
+    if (count > 0) {
+      showMatch(0, instant === true);
+    } else {
+      document.getElementById("match-count").textContent = "No matches";
+    }
   };
 
-  document.getElementById("doc-search-btn").addEventListener("click", runSearch);
+  document.getElementById("doc-search-btn").addEventListener("click", () => runSearch(false));
   searchInput.addEventListener("keydown", e => {
     if (e.key === "Enter") {
       e.preventDefault();
-      runSearch();
+      runSearch(e.shiftKey);
     }
   });
 
-  if (term) searchInPage();
+  if (term) {
+    searchInPage(true);
+    const settle = () => { if (currentIndex >= 0) showMatch(currentIndex, true); };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+    window.addEventListener("load", settle);
+    setTimeout(settle, 1500);
+  }
 });
 </script>
 </head>
